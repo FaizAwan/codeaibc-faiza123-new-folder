@@ -3,36 +3,83 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Atelier Admin — Maison Haya</title>
-<meta name="description" content="Maison Haya administration dashboard: products, categories, blog posts, orders and subscribers.">
-<meta name="robots" content="noindex, nofollow">
+<title>Admin · Maison Haya</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><text y='13' font-size='13'>H</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600&family=Jost:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../css/style.css">
-<link rel="stylesheet" href="../css/pages.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%233A2A1E'/><text x='16' y='22' font-family='Georgia' font-size='17' fill='%23C7A569' text-anchor='middle'>M</text></svg>">
+<link rel="stylesheet" href="../css/admin.css">
 </head>
-<body data-page="admin">
-<a class="skip-link" href="#main">Skip to content</a>
-<div id="site-header"></div>
+<body class="admin-body">
 
-<main id="main">
-  <section class="section">
-    <div class="container" id="admin-root"></div>
-  </section>
-</main>
+<!-- ============ LOGIN GATE ============ -->
+<div class="admin-login" id="adminLogin">
+  <div class="card">
+    <div class="brand">
+      <h1>Maison Haya</h1>
+      <p>Admin panel — authorised staff only</p>
+    </div>
+    <div id="loginErr" class="error-msg" hidden></div>
+    <form id="loginForm" novalidate>
+      <div class="field">
+        <label for="aEmail">Email</label>
+        <input id="aEmail" type="email" autocomplete="username" required placeholder="admin@maisonhaya.com">
+      </div>
+      <div class="field">
+        <label for="aPass">Password</label>
+        <input id="aPass" type="password" autocomplete="current-password" required placeholder="••••••••">
+      </div>
+      <button class="btn gold block" type="submit">Sign in</button>
+    </form>
+    <p class="hint">Demo access: admin@maisonhaya.com / admin123</p>
+  </div>
+</div>
 
-<div id="site-footer"></div>
+<!-- ============ SHELL ============ -->
+<div class="admin-shell" id="adminShell">
+  <aside class="admin-sidebar" id="adminSidebar" aria-label="Admin navigation">
+    <div class="logo">Maison Haya · Admin</div>
+    <nav class="admin-nav" id="adminNav"></nav>
+  </aside>
+  <div class="admin-main">
+    <header class="admin-topbar">
+      <button class="btn ghost sm mobile-only" id="burger" aria-label="Toggle menu">☰</button>
+      <h1 id="secTitle">Dashboard</h1>
+      <div class="user-menu">
+        <button class="btn ghost sm" id="userBtn" aria-haspopup="true">
+          <span class="avatar" id="userAvatar">A</span>
+          <span id="userName">Admin</span>
+        </button>
+        <div class="pop" id="userPop">
+          <div class="who" id="userEmail"></div>
+          <button class="btn ghost sm block" id="btnResetPass" style="margin-bottom:6px">Change password</button>
+          <button class="btn danger sm block" id="btnLogout">Log out</button>
+        </div>
+      </div>
+    </header>
+    <main class="admin-content" id="adminContent"></main>
+  </div>
+</div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://unpkg.com/lucide@0.454.0/dist/umd/lucide.min.js"></script>
 <script src="../js/data.js"></script>
 <script src="../js/store.js"></script>
+<script src="../js/store2.js"></script>
 <script src="../js/ui.js"></script>
-<script src="../js/home.js"></script>
-<script src="../js/shop.js"></script>
-<script src="../js/editorial.js"></script>
-<script src="../js/account.js"></script>
 <script src="../js/admin.js"></script>
-<script src="../js/app.js"></script>
+<script src="../js/admin/dashboard.js"></script>
+<script src="../js/admin/products.js"></script>
+<script src="../js/admin/categories.js"></script>
+<script src="../js/admin/orders.js"></script>
+<script src="../js/admin/customers.js"></script>
+<script src="../js/admin/inventory.js"></script>
+<script src="../js/admin/blog.js"></script>
+<script src="../js/admin/banners.js"></script>
+<script src="../js/admin/reviews.js"></script>
+<script src="../js/admin/coupons.js"></script>
+<script src="../js/admin/reports.js"></script>
+<script src="../js/admin/settings.js"></script>
+<script>window.ADMIN && window.ADMIN.boot();</script>
 </body>
 </html>
