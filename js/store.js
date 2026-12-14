@@ -1,126 +1,147 @@
 /* ============================================================
-   Maison Haya — localStorage data layer (demo persistence)
-   Data lives only in this browser. For production, move these
-   operations to a real backend with bcrypt password hashing.
+   Maison Haya — data layer (localStorage)
+   NOTE: this is a browser-only demo store. Passwords use a
+   simple demo hash — move to a real backend with bcrypt for
+   production (see README).
    ============================================================ */
+'use strict';
+
 const Store = {
-  KEY: 'maisonHaya',
+  KEY: 'mh_',
 
-  read(k, fallback){
-    try{
-      const raw = localStorage.getItem(this.KEY + ':' + k);
-      return raw ? JSON.parse(raw) : fallback;
-    }catch(e){ return fallback; }
+  read(k, fb) {
+    try {
+      const v = localStorage.getItem(this.KEY + k);
+      return v === null ? fb : JSON.parse(v);
+    } catch (e) { return fb; }
   },
-  write(k, v){
-    try{ localStorage.setItem(this.KEY + ':' + k, JSON.stringify(v)); }
-    catch(e){ /* storage full or unavailable */ }
+  write(k, v) {
+    try { localStorage.setItem(this.KEY + k, JSON.stringify(v)); }
+    catch (e) { /* storage full or blocked — demo data stays in memory */ }
   },
 
-  /* ---------- catalogue (admin-editable overrides) ---------- */
-  products(){ return this.read('products', null) || DATA.products.slice(); },
-  saveProducts(list){ this.write('products', list); },
-  resetProducts(){ localStorage.removeItem(this.KEY + ':products'); },
-  posts(){ return this.read('posts', null) || DATA.posts.slice(); },
-  savePosts(list){ this.write('posts', list); },
+  /* ---------- catalogue ---------- */
+  products() { return this.read('products', null) || DATA.products; },
+  saveProducts(p) { this.write('products', p); },
+  resetProducts() { this.saveProducts(DATA.products); },
+  posts() { return this.read('posts', null) || DATA.posts; },
+  savePosts(p) { this.write('posts', p); },
+  cats() { return this.read('cats', null) || CATEGORIES; },
+  saveCats(c) { this.write('cats', c); },
 
   /* ---------- cart ---------- */
-  cart(){ return this.read('cart', []); },
-  saveCart(c){ this.write('cart', c); UI.refreshBadges(); },
-  addToCart(id, qty){
-    qty = Math.max(1, parseInt(qty, 10) || 1);
+  cart() { return this.read('cart', []); },
+  saveCart(c) { this.write('cart', c); if (typeof MHUI !== 'undefined') MHUI.refreshBadges(); },
+  addToCart(id, qty) {
+    qty = qty || 1;
     const c = this.cart();
-    const line = c.find(function(l){ return l.id === id; });
-    if(line){ line.qty += qty; } else { c.push({ id: id, qty: qty }); }
+    const line = c.find(l => l.id === id);
+    if (line) line.qty += qty; else c.push({ id: id, qty: qty });
     this.saveCart(c);
   },
-  setQty(id, delta){
+  setQty(id, q) {
     let c = this.cart();
-    const line = c.find(function(l){ return l.id === id; });
-    if(!line) return;
-    line.qty += delta;
-    if(line.qty <= 0){ c = c.filter(function(l){ return l.id !== id; }); }
+    if (q <= 0) c = c.filter(l => l.id !== id);
+    else { const line = c.find(l => l.id === id); if (line) line.qty = q; }
     this.saveCart(c);
   },
-  removeFromCart(id){ this.saveCart(this.cart().filter(function(l){ return l.id !== id; })); },
-  clearCart(){ this.saveCart([]); },
-  cartCount(){ return this.cart().reduce(function(n, l){ return n + l.qty; }, 0); },
-  cartLines(){
-    const prods = this.products();
-    return this.cart().map(function(l){
-      const p = prods.find(function(x){ return x.id === l.id; });
-      return p ? { p: p, qty: l.qty } : null;
-    }).filter(Boolean);
+  removeFromCart(id) { this.saveCart(this.cart().filter(l => l.id !== id)); },
+  clearCart() { this.saveCart([]); },
+  cartCount() { return this.cart().reduce((s, l) => s + l.qty, 0); },
+  cartLines() {
+    const ps = this.products();
+    return this.cart()
+      .map(l => ({ id: l.id, qty: l.qty, product: ps.find(p => p.id === l.id) }))
+      .filter(l => l.product);
   },
-  cartTotal(){
-    return this.cartLines().reduce(function(s, l){ return s + l.p.price * l.qty; }, 0);
-  },
+  cartTotal() { return this.cartLines().reduce((s, l) => s + l.qty * l.product.price, 0); },
 
   /* ---------- promo ---------- */
-  promo(){ return this.read('promo', null); },
-  setPromo(code){ this.write('promo', code); },
-  discount(subtotal){
-    const code = this.promo();
-    if(code === 'HIYA10'){ return Math.round(subtotal * 0.10 * 100) / 100; }
-    return 0;
+  PROMOS: { HAYA10: 10, EID15: 15 },
+  promo() { return this.read('promo', null); },
+  setPromo(code) {
+    if (!code) { this.write('promo', null); return; }
+    const pct = this.PROMOS[code.toUpperCase()];
+    this.write('promo', pct ? { code: code.toUpperCase(), pct: pct } : null);
+  },
+  discount() {
+    const p = this.promo();
+    if (!p) return 0;
+    return Math.round(this.cartTotal() * p.pct) / 100;
   },
 
   /* ---------- wishlist ---------- */
-  wishlist(){ return this.read('wishlist', []); },
-  inWish(id){ return this.wishlist().indexOf(id) > -1; },
-  toggleWish(id){
-    let w = this.wishlist();
-    if(w.indexOf(id) > -1){ w = w.filter(function(x){ return x !== id; }); }
-    else { w.push(id); }
+  wishlist() { return this.read('wishlist', []); },
+  inWish(id) { return this.wishlist().includes(id); },
+  toggleWish(id) {
+    const w = this.wishlist();
+    const i = w.indexOf(id);
+    if (i >= 0) w.splice(i, 1); else w.push(id);
     this.write('wishlist', w);
-    UI.refreshBadges();
-    return w.indexOf(id) > -1;
+    if (typeof MHUI !== 'undefined') MHUI.refreshBadges();
+    return i < 0;
   },
 
-  /* ---------- auth (demo-grade hash — use bcrypt server-side) ---------- */
-  hash(s){
+  /* ---------- users & auth (demo) ---------- */
+  hash(s) {
     let h = 5381;
-    for(let i = 0; i < s.length; i++){ h = ((h << 5) + h + s.charCodeAt(i)) | 0; }
-    return 'h' + (h >>> 0).toString(36);
+    const str = String(s);
+    for (let i = 0; i < str.length; i++) h = ((h * 33) ^ str.charCodeAt(i)) >>> 0;
+    return 'h' + h.toString(36) + '.' + str.length;
   },
-  users(){ return this.read('users', null) || this.seedUsers(); },
-  seedUsers(){
-    const seed = [{ name:'Admin', email:'admin@maisonhaya.com', pass:this.hash('admin123'), role:'admin' }];
-    this.write('users', seed);
-    return seed;
+  users() {
+    let u = this.read('users', null);
+    if (!u) { u = this.seedUsers(); }
+    return u;
   },
-  current(){ return this.read('session', null); },
-  login(email, pass){
-    const u = this.users().find(function(x){ return x.email.toLowerCase() === email.toLowerCase() && x.pass === Store.hash(pass); });
-    if(u){ this.write('session', { name:u.name, email:u.email, role:u.role }); return true; }
-    return false;
+  seedUsers() {
+    const u = [{ name: 'Haya Admin', email: 'admin@maisonhaya.com', pass: this.hash('admin123'), role: 'admin', created: new Date().toISOString() }];
+    this.write('users', u);
+    return u;
   },
-  register(name, email, pass){
+  current() {
+    const email = this.read('session', null);
+    if (!email) return null;
+    const u = this.users().find(x => x.email === email);
+    return u ? { name: u.name, email: u.email, role: u.role } : null;
+  },
+  login(email, pass) {
+    const u = this.users().find(x => x.email.toLowerCase() === String(email).toLowerCase().trim());
+    if (!u || u.pass !== this.hash(pass)) return { ok: false, error: 'Email or password is incorrect.' };
+    this.write('session', u.email);
+    return { ok: true, user: { name: u.name, email: u.email, role: u.role } };
+  },
+  register(name, email, pass) {
     const users = this.users();
-    if(users.some(function(x){ return x.email.toLowerCase() === email.toLowerCase(); })) return false;
-    users.push({ name:name, email:email, pass:this.hash(pass), role:'customer' });
+    const clean = String(email).toLowerCase().trim();
+    if (users.some(x => x.email.toLowerCase() === clean)) return { ok: false, error: 'An account with this email already exists.' };
+    if (String(pass).length < 6) return { ok: false, error: 'Password must be at least 6 characters.' };
+    users.push({ name: String(name).trim(), email: clean, pass: this.hash(pass), role: 'customer', created: new Date().toISOString() });
     this.write('users', users);
-    this.write('session', { name:name, email:email, role:'customer' });
-    return true;
+    this.write('session', clean);
+    return { ok: true, user: { name: name, email: clean, role: 'customer' } };
   },
-  logout(){ localStorage.removeItem(this.KEY + ':session'); },
+  logout() { this.write('session', null); },
 
   /* ---------- orders ---------- */
-  orders(){ return this.read('orders', []); },
-  placeOrder(details){
+  orders() { return this.read('orders', []); },
+  placeOrder(details) {
     const lines = this.cartLines();
-    if(!lines.length) return null;
+    if (!lines.length) return null;
     const subtotal = this.cartTotal();
-    const d = this.discount(subtotal);
+    const discount = this.discount();
+    const shipping = (subtotal - discount) >= 150 ? 0 : 12;
     const order = {
-      id: 'MH' + Date.now().toString().slice(-8),
-      date: new Date().toISOString().slice(0, 10),
-      name: details.name, email: details.email,
+      id: 'MH' + Date.now().toString(36).toUpperCase(),
+      date: new Date().toISOString(),
+      email: details.email,
+      name: details.name,
       address: details.address + ', ' + details.city + ', ' + details.country,
-      pay: details.pay,
-      items: lines.map(function(l){ return { id:l.p.id, name:l.p.name, price:l.p.price, qty:l.qty }; }),
-      subtotal: subtotal, discount: d, total: Math.round((subtotal - d) * 100) / 100,
-      status: 'Processing'
+      payment: details.payment,
+      items: lines.map(l => ({ id: l.id, name: l.product.name, price: l.product.price, qty: l.qty })),
+      subtotal: subtotal, discount: discount, shipping: shipping,
+      total: Math.round((subtotal - discount + shipping) * 100) / 100,
+      status: 'Pending'
     };
     const all = this.orders();
     all.unshift(order);
@@ -129,26 +150,35 @@ const Store = {
     this.setPromo(null);
     return order;
   },
-  setOrderStatus(id, status){
+  setOrderStatus(id, status) {
     const all = this.orders();
-    const o = all.find(function(x){ return x.id === id; });
-    if(o){ o.status = status; this.write('orders', all); }
+    const o = all.find(x => x.id === id);
+    if (o) { o.status = status; this.write('orders', all); }
   },
-  userOrders(email){
-    return this.orders().filter(function(o){ return o.email.toLowerCase() === email.toLowerCase(); });
+  userOrders(email) {
+    return this.orders().filter(o => o.email.toLowerCase() === String(email).toLowerCase());
   },
 
   /* ---------- newsletter & messages ---------- */
-  subscribers(){ return this.read('subscribers', []); },
-  addSubscriber(email){
+  subscribers() { return this.read('subscribers', []); },
+  addSubscriber(email) {
     const list = this.subscribers();
-    if(list.indexOf(email) === -1){ list.push(email); this.write('subscribers', list); }
+    const clean = String(email).toLowerCase().trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return { ok: false, error: 'Please enter a valid email address.' };
+    if (list.some(s => s.email === clean)) return { ok: false, error: 'You are already subscribed — welcome back!' };
+    list.unshift({ email: clean, date: new Date().toISOString() });
+    this.write('subscribers', list);
+    return { ok: true };
   },
-  messages(){ return this.read('messages', []); },
-  addMessage(m){
+  messages() { return this.read('messages', []); },
+  addMessage(m) {
     const list = this.messages();
-    list.unshift(Object.assign({ id:'M' + Date.now(), date:new Date().toISOString().slice(0,10) }, m));
+    list.unshift({
+      id: 'M' + Date.now().toString(36).toUpperCase(),
+      name: m.name, email: m.email, subject: m.subject, message: m.message,
+      date: new Date().toISOString(), read: false
+    });
     this.write('messages', list);
   },
-  deleteMessage(id){ this.write('messages', this.messages().filter(function(m){ return m.id !== id; })); }
+  deleteMessage(id) { this.write('messages', this.messages().filter(m => m.id !== id)); }
 };
