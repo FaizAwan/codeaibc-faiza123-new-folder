@@ -1,17 +1,20 @@
 /* ============================================================
-   data.js — shared data namespace for Maison Haya
-   Defines window.DB (alias window.DATA) on the FIRST line so
-   no other file can ever read a property of undefined.
+   data.js — shared data namespace for the whole site.
+   RULE: window.DB is created on the FIRST line so that no other
+   script (inline or external) can ever read it before it exists.
    ============================================================ */
 
-window.DB = window.DB || {};          // created immediately — never undefined
-window.DATA = window.DATA || window.DB; // backwards-compatible alias
+/* 1. Namespace exists immediately — before anything else runs. */
+window.DB = window.DB || {};
+window.DATA = window.DB; // legacy alias used by older pages
 
-(function () {
+(function (DB) {
   'use strict';
 
-  /* ---------- deterministic pseudo-random (for seeded art) ---------- */
+  /* ---------- small deterministic helpers ---------- */
 
+  // String -> number hash, used to seed the pseudo-random generator
+  // so the same slug always produces the same generated artwork.
   function hashStr(str) {
     var h = 2166136261;
     str = String(str || '');
@@ -22,96 +25,111 @@ window.DATA = window.DATA || window.DB; // backwards-compatible alias
     return h >>> 0;
   }
 
+  // Seeded pseudo-random generator (mulberry32).
   function rng(seed) {
-    var s = hashStr(seed) || 1;
+    var a = seed >>> 0;
     return function () {
-      s ^= s << 13; s >>>= 0;
-      s ^= s >> 17;
-      s ^= s << 5;  s >>>= 0;
-      return s / 4294967296;
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
 
-  /* ---------- seeded SVG artwork generator ---------- */
+  /* ---------- generated artwork (SVG data URIs) ---------- */
 
-  var PALETTES = [
-    ['#f5efe6', '#e8d5c4', '#c9a227', '#5c4033'],
-    ['#fdf6f0', '#f3d9d2', '#b76e79', '#4a342e'],
-    ['#faf7f2', '#e6dfd3', '#a67c52', '#3e2f23'],
-    ['#f9f4ef', '#ecd9c6', '#d4af7a', '#5a4634']
-  ];
-
-  /* art(kind, seed) -> data-URI SVG used for posts / categories / hero */
-  function art(kind, seed) {
-    var r = rng(kind + ':' + seed);
-    var p = PALETTES[Math.floor(r() * PALETTES.length)];
-    var shapes = '';
-    for (var i = 0; i < 6; i++) {
-      var x = Math.floor(r() * 800);
-      var y = Math.floor(r() * 600);
-      var w = 80 + Math.floor(r() * 260);
-      var h = 80 + Math.floor(r() * 220);
-      var c = p[Math.floor(r() * p.length)];
-      shapes += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h +
-        '" rx="' + Math.floor(r() * 60) + '" fill="' + c + '" opacity="0.' +
-        (4 + Math.floor(r() * 5)) + '" transform="rotate(' + Math.floor(r() * 40 - 20) +
-        ' ' + x + ' ' + y + ')"/>';
-    }
+  // Deterministic elegant "fabric" artwork for a given seed string.
+  function art(seed, w, h, label) {
+    w = w || 800; h = h || 1000;
+    var r = rng(hashStr(seed));
+    var hues = [28, 340, 20, 350, 35, 330]; // blush / champagne / beige family
+    var hue = hues[Math.floor(r() * hues.length)];
+    var bg = 'hsl(' + hue + ',' + (18 + Math.floor(r() * 14)) + '%,' + (88 + Math.floor(r() * 6)) + '%)';
     var svg =
-      '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">' +
-      '<rect width="800" height="600" fill="' + p[0] + '"/>' + shapes +
-      '<text x="40" y="560" font-family="Georgia, serif" font-size="34" fill="' + p[3] +
-      '" opacity="0.75">' + String(seed).replace(/[<>&]/g, '') + '</text></svg>';
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' +
+      '<rect width="100%" height="100%" fill="' + bg + '"/>';
+    var waves = 5 + Math.floor(r() * 5);
+    for (var i = 0; i < waves; i++) {
+      var y = (h / waves) * i + r() * 60;
+      var op = (0.08 + r() * 0.14).toFixed(2);
+      var col = 'hsl(' + (hue + (r() * 30 - 15)).toFixed(0) + ',32%,' + (55 + r() * 25).toFixed(0) + '%)';
+      svg += '<path d="M0 ' + y.toFixed(0) +
+        ' Q ' + (w * 0.3).toFixed(0) + ' ' + (y - 60 + r() * 120).toFixed(0) +
+        ' ' + (w * 0.6).toFixed(0) + ' ' + (y + r() * 80).toFixed(0) +
+        ' T ' + w + ' ' + (y - 20 + r() * 60).toFixed(0) +
+        '" fill="none" stroke="' + col + '" stroke-width="' + (8 + r() * 30).toFixed(0) + '" opacity="' + op + '"/>';
+    }
+    if (label) {
+      svg += '<text x="50%" y="94%" text-anchor="middle" font-family="Georgia, serif" ' +
+        'font-size="' + Math.round(w / 22) + '" fill="hsl(' + hue + ',25%,38%)">' +
+        String(label).replace(/[<>&]/g, '') + '</text>';
+    }
+    svg += '</svg>';
     return 'data:image/svg+xml,' + encodeURIComponent(svg);
   }
 
-  /* img(product) -> product image or generated fallback */
-  function img(product) {
-    if (product && product.images && product.images.length) return product.images[0];
-    return art('product', product ? (product.name || product.slug || 'item') : 'item');
+  // Alias kept for older callers (graph: data.js#img).
+  function img(seed, w, h, label) { return art(seed, w, h, label); }
+
+  /* ---------- live collections from the store ---------- */
+
+  // Safe read of the store, even before store.js has loaded.
+  function fromStore(fn) {
+    try {
+      if (typeof window.Store === 'object' && window.Store && typeof window.Store[fn] === 'function') {
+        var v = window.Store[fn]();
+        return Array.isArray(v) ? v : [];
+      }
+    } catch (e) { /* store not ready yet — fall through */ }
+    return [];
   }
 
-  /* ---------- catalogue accessors (lazy, delegate to store.js) ---------- */
-
-  function posts() {
-    return (window.Store && window.Store.posts) ? window.Store.posts() : [];
+  // Hybrid collection: behaves as a real array (filter, map, length,
+  // for-of, index access) AND can be called like a function DB.posts().
+  // This removes the whole class of "reading 'posts'" timing errors.
+  function hybrid(fn) {
+    var target = function () { return fromStore(fn); };
+    return new Proxy(target, {
+      get: function (t, prop) {
+        if (prop === 'then') return undefined;      // never look like a promise
+        var live = fromStore(fn);
+        if (prop in live) {
+          var v = live[prop];
+          return typeof v === 'function' ? v.bind(live) : v;
+        }
+        return t[prop];
+      },
+      apply: function (t) { return t(); }
+    });
   }
 
-  function products() {
-    return (window.Store && window.Store.products) ? window.Store.products() : [];
-  }
+  /* ---------- lookups ---------- */
 
-  function cats() {
-    return (window.Store && window.Store.cats) ? window.Store.cats() : [];
-  }
-
-  /* productBySlug(slug) -> product object or null */
   function productBySlug(slug) {
-    var list = products();
+    var list = fromStore('products');
     for (var i = 0; i < list.length; i++) {
-      if (list[i].slug === slug) return list[i];
+      if (list[i] && list[i].slug === slug) return list[i];
     }
     return null;
   }
 
-  /* postBySlug(slug) -> post object or null */
   function postBySlug(slug) {
-    var list = posts();
+    var list = fromStore('posts');
     for (var i = 0; i < list.length; i++) {
-      if (list[i].slug === slug) return list[i];
+      if (list[i] && list[i].slug === slug) return list[i];
     }
     return null;
   }
 
-  /* ---------- publish on the namespace created at the top ---------- */
+  /* ---------- publish on the namespace ---------- */
 
-  window.DB.hashStr = hashStr;
-  window.DB.rng = rng;
-  window.DB.art = art;
-  window.DB.img = img;
-  window.DB.posts = posts;
-  window.DB.products = products;
-  window.DB.cats = cats;
-  window.DB.productBySlug = productBySlug;
-  window.DB.postBySlug = postBySlug;
-})();
+  DB.hashStr = hashStr;
+  DB.rng = rng;
+  DB.art = art;
+  DB.img = img;
+  DB.posts = hybrid('posts');       // array-like + callable
+  DB.products = hybrid('products'); // array-like + callable
+  DB.cats = hybrid('cats');         // array-like + callable
+  DB.productBySlug = productBySlug;
+  DB.postBySlug = postBySlug;
+})(window.DB);
